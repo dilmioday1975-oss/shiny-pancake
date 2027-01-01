@@ -18,6 +18,7 @@ jobs:
       - name: Unzip project
         run: |
           for f in odey-1.zip odey-2.zip; do unzip -qo "$f" -d project; done
+          sed -i '/odey\.Ext/d' project/AndroidManifest.xml  # test: disables the external player button
           test -f project/apktool.yml || { echo "apktool.yml not found in zip"; exit 1; }
 
       - name: Download apktool
