@@ -1,0 +1,48 @@
+name: Build ODEY TV
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Unzip project
+        run: |
+          for f in odey-1.zip odey-2.zip; do unzip -qo "$f" -d project; done
+          test -f project/apktool.yml || { echo "apktool.yml not found in zip"; exit 1; }
+
+      - name: Download apktool
+        run: curl -fL -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v2.12.1/apktool_2.12.1.jar
+
+      - name: Build APK
+        run: java -jar apktool.jar b project -o unsigned.apk
+
+      - name: Align and sign
+        run: |
+          BT="$ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)"
+          # keep odey.keystore in the repo so updates install over the old app
+          if [ ! -f odey.keystore ]; then
+            keytool -genkeypair -keystore odey.keystore -alias odey -keyalg RSA -keysize 2048 \
+              -validity 10000 -storepass odeytv123 -keypass odeytv123 -dname "CN=ODEY"
+          fi
+          "$BT/zipalign" -f -p 4 unsigned.apk aligned.apk
+          "$BT/apksigner" sign --ks odey.keystore --ks-pass pass:odeytv123 --out ODEY-TV.apk aligned.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ODEY-TV-APK
+          path: ODEY-TV.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: keystore
+          path: odey.keystore
